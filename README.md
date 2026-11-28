@@ -2,6 +2,8 @@
 
 A multiplayer real-time collaborative whiteboard built with a multi-layer HTML5 Canvas engine and Socket.io. Features an infinite pan/zoom viewport, smooth Bézier freehand strokes, geometric shapes, synchronized sticky notes and freeform text labels, live cursor chat, emoji reaction bursts, attention radar pings, multi-room URL routing, and touch/pinch gestures for mobile.
 
+**Live Demo:** [https://flamspace.onrender.com/](https://flamspace.onrender.com/)
+
 ---
 
 ## Features
