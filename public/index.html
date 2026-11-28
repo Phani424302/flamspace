@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SyncSpace — Real-Time Collaborative Whiteboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2" />
+  <link rel="alternate icon" type="image/png" href="favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="favicon.png?v=2" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-dark">
+
+  <!-- Canvas Hierarchy -->
+  <canvas id="gridCanvas"></canvas>
+  <canvas id="board"></canvas>
+  <canvas id="draftLayer"></canvas>
+  <div id="domLayer"></div>
+  <canvas id="cursorLayer"></canvas>
+
+  <!-- Top Navigation Bar -->
+  <header class="top-nav">
+    <div class="top-nav__left">
+      <div class="brand">
+        <div class="brand__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="8" height="8" rx="2"/>
+            <rect x="13" y="13" width="8" height="8" rx="2"/>
+            <path d="M11 7h4a2 2 0 0 1 2 2v4"/>
+            <path d="M7 11v4a2 2 0 0 0 2 2h4"/>
+          </svg>
+        </div>
+        <div class="brand__info">
+          <span class="brand__title">SyncSpace</span>
+          <span class="brand__status" id="connStatus" data-state="connecting">
+            <span class="brand__dot"></span>
+            <span class="brand__statusText">connecting</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="room-pill">
+        <span class="room-pill__label">Room</span>
+        <input id="roomInput" class="room-pill__input" spellcheck="false" autocomplete="off" value="demo" title="Edit room name and press Enter" />
+        <button id="roomCopyBtn" class="btn-icon" title="Copy share link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
+        </button>
+        <button id="switchRoomBtn" class="btn-icon" title="Create or join another room">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="top-nav__right">
+      <!-- Active Collaborators Avatars Stack -->
+      <div class="presence-stack" id="presenceStack" title="Active collaborators in this room"></div>
+
+      <!-- Action Buttons -->
+      <button id="shortcutsBtn" class="top-btn" title="Keyboard Shortcuts (? )">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+      </button>
+
+      <div class="export-menu-container">
+        <button id="exportMenuBtn" class="top-btn top-btn--primary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Export</span>
+        </button>
+        <div id="exportDropdown" class="dropdown-menu hidden">
+          <button id="exportPngBtn" class="dropdown-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            <span>Export High-Res PNG</span>
+          </button>
+          <button id="exportJsonBtn" class="dropdown-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            <span>Save Board (JSON)</span>
+          </button>
+          <label class="dropdown-item cursor-pointer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+            <span>Load Board (JSON)</span>
+            <input type="file" id="importJsonInput" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <button id="clearBoardBtn" class="top-btn top-btn--danger" title="Clear board for all collaborators">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        <span>Clear</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Modern Floating Dock (FigJam / Linear style) -->
+  <div class="dock-wrapper">
+    <div class="dock" id="mainDock">
+
+      <!-- Navigation & Select -->
+      <div class="dock__group">
+        <button class="dock__btn is-active" data-tool="select" title="Select / Pan Hand (V / Space)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7 18 3-7 7-3L3 3z"/></svg>
+        </button>
+      </div>
+
+      <div class="dock__divider"></div>
+
+      <!-- Drawing & Shapes -->
+      <div class="dock__group">
+        <button class="dock__btn" data-tool="pen" title="Smooth Pen (P)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>
+        </button>
+        <button class="dock__btn" data-tool="highlighter" title="Highlighter (H)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l-6 6v3h3l6-6m-3-3l7-7a2 2 0 0 1 3 3l-7 7m-3-3l3 3"></path></svg>
+        </button>
+        <button class="dock__btn" data-tool="eraser" title="Eraser (E)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13l-5 5H4l4-4M14 4l7 7-6 6-7-7 6-6z"/></svg>
+        </button>
+      </div>
+
+      <div class="dock__divider"></div>
+
+      <!-- Shapes Popover Group (All shapes in one section) -->
+      <div class="dock__group popover-group">
+        <button id="shapesTriggerBtn" class="dock__btn" data-tool="rect" title="Shapes (Rectangle, Circle, Arrow, Line)">
+          <span id="currentShapeIcon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>
+          </span>
+          <svg class="dock__btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="shapesPalettePopover" class="popover-panel popover-panel--shapes hidden">
+          <div class="popover-section-label">Shapes</div>
+          <button class="popover-tool-btn is-active" data-tool="rect" title="Rectangle (R)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>
+            <span>Rectangle</span>
+            <kbd>R</kbd>
+          </button>
+          <button class="popover-tool-btn" data-tool="circle" title="Circle (O)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle></svg>
+            <span>Circle</span>
+            <kbd>O</kbd>
+          </button>
+          <button class="popover-tool-btn" data-tool="arrow" title="Arrow (A)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            <span>Arrow</span>
+            <kbd>A</kbd>
+          </button>
+          <button class="popover-tool-btn" data-tool="line" title="Line (L)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="19" x2="19" y2="5"></line></svg>
+            <span>Line</span>
+            <kbd>L</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock__divider"></div>
+
+      <!-- Sticky Notes & Text -->
+      <div class="dock__group">
+        <button class="dock__btn" data-tool="sticky" title="Sticky Note (S)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z"></path><path d="M15 3v6h6"></path></svg>
+        </button>
+        <button class="dock__btn" data-tool="text" title="Text Label (T)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+        </button>
+      </div>
+
+      <div class="dock__divider"></div>
+
+      <!-- Styling: Color & Stroke Width (All styling in one section) -->
+      <div class="dock__group popover-group">
+        <button id="colorTriggerBtn" class="dock__btn dock__color-preview-btn" title="Color & Stroke Width">
+          <span id="currentColorDot" class="dock__color-dot"></span>
+          <svg class="dock__btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="colorPalettePopover" class="popover-panel popover-panel--colors hidden">
+          <div class="popover-section-label">Color Palette</div>
+          <div class="color-grid" id="colorGrid"></div>
+          <div class="popover-divider"></div>
+          <div class="popover-section-label">Stroke Width</div>
+          <div class="size-picker-row">
+            <button class="size-btn is-active" data-size="3" title="Fine (3px)">
+              <span style="width:4px;height:4px;"></span>
+              <span>Fine</span>
+            </button>
+            <button class="size-btn" data-size="6" title="Medium (6px)">
+              <span style="width:7px;height:7px;"></span>
+              <span>Medium</span>
+            </button>
+            <button class="size-btn" data-size="12" title="Thick (12px)">
+              <span style="width:11px;height:11px;"></span>
+              <span>Thick</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock__divider"></div>
+
+      <!-- Live Figma-Style Cursor Chat & Reactions (All reactions in one section) -->
+      <div class="dock__group popover-group">
+        <button id="reactionsTriggerBtn" class="dock__btn" title="Reactions & Cursor Chat">
+          <span style="font-size:16px;line-height:1;">🔥</span>
+          <svg class="dock__btn-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="reactionsPalettePopover" class="popover-panel popover-panel--reactions hidden">
+          <div class="popover-section-label">Emoji Reactions</div>
+          <div class="popover-reactions-grid" id="reactionsStrip">
+            <button class="reaction-btn" data-emoji="🔥" title="React Fire">🔥</button>
+            <button class="reaction-btn" data-emoji="❤️" title="React Heart">❤️</button>
+            <button class="reaction-btn" data-emoji="🎉" title="React Party">🎉</button>
+            <button class="reaction-btn" data-emoji="🚀" title="React Rocket">🚀</button>
+            <button class="reaction-btn" data-emoji="👍" title="React Thumbs Up">👍</button>
+          </div>
+          <div class="popover-divider"></div>
+          <button id="cursorChatBtn" class="popover-chat-btn" title="Live Cursor Chat (Press /)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <span>Live Cursor Chat</span>
+            <kbd>/</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock__divider"></div>
+
+      <!-- Undo / Redo -->
+      <div class="dock__group">
+        <button id="undoBtn" class="dock__btn" title="Undo (Ctrl+Z)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+        </button>
+        <button id="redoBtn" class="dock__btn" title="Redo (Ctrl+Y)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Bottom Right Zoom & Viewport Controls -->
+  <div class="zoom-hud">
+    <button id="zoomOutBtn" class="zoom-hud__btn" title="Zoom Out (-)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    </button>
+    <span id="zoomLevelText" class="zoom-hud__level" title="Reset to 100%">100%</span>
+    <button id="zoomInBtn" class="zoom-hud__btn" title="Zoom In (+)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    </button>
+    <button id="fitViewBtn" class="zoom-hud__btn zoom-hud__btn--fit" title="Reset View & Center">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+    </button>
+  </div>
+
+  <!-- Floating Cursor Chat Input Box (Appears above cursor when / is pressed) -->
+  <div id="cursorChatBubble" class="cursor-chat-bubble hidden">
+    <input type="text" id="cursorChatInput" placeholder="Say something... (Enter to send)" maxlength="60" />
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="shortcutsModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Keyboard Shortcuts</h3>
+        <button id="closeShortcutsBtn" class="modal-close">&times;</button>
+      </div>
+      <div class="shortcuts-grid">
+        <div class="shortcut-row"><span class="shortcut-label">Select / Move</span><kbd>V</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Smooth Pen</span><kbd>P</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Highlighter</span><kbd>H</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Sticky Note</span><kbd>S</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Rectangle</span><kbd>R</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Circle / Ellipse</span><kbd>O</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Arrow</span><kbd>A</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Line</span><kbd>L</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Text Tool</span><kbd>T</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Live Cursor Chat</span><kbd>/</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Pan Canvas</span><kbd>Space + Drag</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Zoom In / Out</span><kbd>Wheel / + -</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Undo / Redo</span><kbd>Ctrl+Z / Y</kbd></div>
+        <div class="shortcut-row"><span class="shortcut-label">Delete Selected</span><kbd>Del / Backspace</kbd></div>
+      </div>
+      <div class="modal-footer shortcuts-modal-footer">
+        <span class="shortcuts-footer-text">
+          <span>Built by <strong class="shortcuts-footer-author">Phani Bhushan Reddy</strong></span>
+          <span class="shortcuts-footer-copy">&copy; 2026 SyncSpace | All Rights Reserved</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome Entry Modal: Choose Display Name, Cursor Color & Room (Create or Join) -->
+  <div id="welcomeModal" class="modal-overlay hidden">
+    <div class="modal-card modal-card--entry">
+      <div class="modal-header" style="margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="brand__icon" style="width:34px;height:34px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="8" height="8" rx="2"/>
+              <rect x="13" y="13" width="8" height="8" rx="2"/>
+              <path d="M11 7h4a2 2 0 0 1 2 2v4"/>
+              <path d="M7 11v4a2 2 0 0 0 2 2h4"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="modal-title" style="font-size:16px;line-height:1.2;">Welcome to SyncSpace</h3>
+            <p style="font-size:11px;color:var(--text-muted);margin-top:2px;">Real-Time Collaborative Whiteboard</p>
+          </div>
+        </div>
+        <button id="closeWelcomeBtn" class="modal-close hidden" title="Close" style="font-size:18px;">&times;</button>
+      </div>
+
+      <div class="entry-form" style="display:flex;flex-direction:column;gap:14px;">
+        <div>
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px;letter-spacing:0.04em;">Your Display Name</label>
+          <input type="text" id="welcomeNameInput" class="form-input" placeholder="e.g. Phani Reddy" maxlength="28" spellcheck="false" autocomplete="off" />
+        </div>
+
+        <div>
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;letter-spacing:0.04em;">Your Cursor & Avatar Color</label>
+          <div class="profile-color-grid" id="welcomeColorGrid"></div>
+        </div>
+
+        <div style="border-top:1px solid var(--border);padding-top:12px;">
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;letter-spacing:0.04em;">Choose Room</label>
+          
+          <div class="entry-tabs">
+            <button type="button" class="entry-tab is-active" id="tabCreateRoom">
+              ✨ Create Room
+            </button>
+            <button type="button" class="entry-tab" id="tabJoinRoom">
+              🔗 Join with Code
+            </button>
+          </div>
+
+          <!-- Create Room View -->
+          <div id="paneCreateRoom" style="margin-top:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;background:var(--surface-active);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:12px;">
+              <div>
+                <span style="font-size:10px;color:var(--text-muted);display:block;text-transform:uppercase;letter-spacing:0.04em;">New Room Code</span>
+                <span id="welcomeNewRoomCode" style="font-family:var(--font-mono);font-size:15px;font-weight:700;color:var(--accent);"></span>
+              </div>
+              <button type="button" id="regenRoomBtn" class="btn-icon" title="Generate another code" style="width:28px;height:28px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              </button>
+            </div>
+            <button id="welcomeCreateBtn" type="button" class="top-btn top-btn--primary" style="width:100%;justify-content:center;padding:11px;font-size:13px;border-radius:8px;">
+              <span>Create New Room &rarr;</span>
+            </button>
+          </div>
+
+          <!-- Join Room View -->
+          <div id="paneJoinRoom" class="hidden" style="margin-top:12px;">
+            <div style="margin-bottom:12px;">
+              <input type="text" id="welcomeJoinInput" class="form-input" placeholder="Enter friend's room code..." maxlength="64" spellcheck="false" autocomplete="off" />
+              <p id="welcomeJoinNotice" style="font-size:11px;color:var(--accent);margin-top:6px;display:none;font-weight:500;">Joining room from link</p>
+            </div>
+            <button id="welcomeJoinBtn" type="button" class="top-btn top-btn--primary" style="width:100%;justify-content:center;padding:11px;font-size:13px;border-radius:8px;">
+              <span>Join Friend's Room &rarr;</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Profile Modal: Update Name & Color anytime -->
+  <div id="profileModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">Customize Your Profile</h3>
+        <button id="closeProfileBtn" class="modal-close">&times;</button>
+      </div>
+
+      <div class="entry-form" style="margin-top:14px;display:flex;flex-direction:column;gap:16px;">
+        <div>
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px;letter-spacing:0.04em;">Display Name</label>
+          <input type="text" id="profileNameInput" class="form-input" placeholder="Your name" maxlength="28" spellcheck="false" autocomplete="off" />
+        </div>
+
+        <div>
+          <label style="display:block;font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;letter-spacing:0.04em;">Cursor & Avatar Color</label>
+          <div class="profile-color-grid" id="profileColorGrid"></div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button id="cancelProfileBtn" class="top-btn">Cancel</button>
+          <button id="saveProfileBtn" class="top-btn top-btn--primary">Save Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
